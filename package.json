@@ -1,0 +1,18 @@
+{
+  "name": "video-watermark-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "serve": "bun server.ts",
+    "app": "bun run build && bun server.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.61.1",
+    "typescript": "^5.8.3",
+    "vite": "^7.0.0"
+  }
+}

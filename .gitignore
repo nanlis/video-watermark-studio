@@ -1,0 +1,10 @@
+﻿node_modules/
+dist/
+.runtime/
+*.log
+*.err.log
+*.mp4
+verification-*.png
+.DS_Store
+.env
+.env.*
