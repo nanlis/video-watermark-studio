@@ -1,0 +1,10 @@
+node_modules
+dist
+.runtime
+.git
+*.log
+*.err.log
+*.mp4
+verification-*.png
+.env
+.env.*

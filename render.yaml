@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: video-watermark-studio
+    env: docker
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: MAX_UPLOAD_MB
+        value: "300"

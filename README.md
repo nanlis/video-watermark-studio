@@ -8,6 +8,31 @@ GitHub Pages hosts the static interface so external users can open the UI, load 
 
 GitHub Pages cannot run Bun or FFmpeg, so export processing is disabled there. To process video, run the backend locally or deploy `server.ts` to a real server that has FFmpeg installed.
 
+## Make the public site actually process videos
+
+The public URL needs a real backend because video export runs through FFmpeg.
+GitHub Pages can stay as the public UI, but `/api/process` must point to a deployed backend.
+
+Recommended setup:
+
+1. Deploy this repository as a Docker web service on Render, Railway, Fly.io, a VPS, or another host that supports long-running HTTP services.
+2. Make sure the host exposes `PORT` and has FFmpeg available. The included `Dockerfile` installs FFmpeg automatically.
+3. Open the deployed backend URL and check:
+
+```text
+https://your-backend.example.com/api/health
+```
+
+4. To keep using GitHub Pages as the public UI, rebuild Pages with:
+
+```bash
+VITE_API_BASE=https://your-backend.example.com bun run build
+```
+
+For Render, this repository includes `render.yaml`; connect the GitHub repo to Render and create a Docker web service. Render will use the included `Dockerfile`.
+
+For one public URL that both displays the UI and processes video, use the backend host URL directly instead of GitHub Pages.
+
 ## Local use
 
 ```bash

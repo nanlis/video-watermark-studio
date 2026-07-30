@@ -157,26 +157,33 @@ const resetBtn = document.querySelector<HTMLButtonElement>("#resetBtn")!;
 const playBtn = document.querySelector<HTMLButtonElement>("#playBtn")!;
 const rewindBtn = document.querySelector<HTMLButtonElement>("#rewindBtn")!;
 const forwardBtn = document.querySelector<HTMLButtonElement>("#forwardBtn")!;
-const backFrameBtn = document.querySelector<HTMLButtonElement>("#backFrameBtn")!;
-const nextFrameBtn = document.querySelector<HTMLButtonElement>("#nextFrameBtn")!;
+const backFrameBtn =
+  document.querySelector<HTMLButtonElement>("#backFrameBtn")!;
+const nextFrameBtn =
+  document.querySelector<HTMLButtonElement>("#nextFrameBtn")!;
 const timeline = document.querySelector<HTMLInputElement>("#timeline")!;
 const timeLabel = document.querySelector<HTMLSpanElement>("#timeLabel")!;
 const fileLabel = document.querySelector<HTMLParagraphElement>("#fileLabel")!;
 const coordLabel = document.querySelector<HTMLParagraphElement>("#coordLabel")!;
 const regionList = document.querySelector<HTMLDivElement>("#regionList")!;
-const centerBoxBtn = document.querySelector<HTMLButtonElement>("#centerBoxBtn")!;
-const deleteBoxBtn = document.querySelector<HTMLButtonElement>("#deleteBoxBtn")!;
+const centerBoxBtn =
+  document.querySelector<HTMLButtonElement>("#centerBoxBtn")!;
+const deleteBoxBtn =
+  document.querySelector<HTMLButtonElement>("#deleteBoxBtn")!;
 const clearBoxBtn = document.querySelector<HTMLButtonElement>("#clearBoxBtn")!;
 const enhanceInput = document.querySelector<HTMLInputElement>("#enhanceInput")!;
 const scaleInput = document.querySelector<HTMLSelectElement>("#scaleInput")!;
-const sharpnessInput = document.querySelector<HTMLSelectElement>("#sharpnessInput")!;
+const sharpnessInput =
+  document.querySelector<HTMLSelectElement>("#sharpnessInput")!;
 const denoiseInput = document.querySelector<HTMLInputElement>("#denoiseInput")!;
 const crfInput = document.querySelector<HTMLInputElement>("#crfInput")!;
 const presetInput = document.querySelector<HTMLSelectElement>("#presetInput")!;
 const progressTrack = document.querySelector<HTMLDivElement>("#progressTrack")!;
 const progressBar = document.querySelector<HTMLSpanElement>("#progressBar")!;
-const statusLabel = document.querySelector<HTMLParagraphElement>("#statusLabel")!;
-const downloadLink = document.querySelector<HTMLAnchorElement>("#downloadLink")!;
+const statusLabel =
+  document.querySelector<HTMLParagraphElement>("#statusLabel")!;
+const downloadLink =
+  document.querySelector<HTMLAnchorElement>("#downloadLink")!;
 
 let selectedFile: File | null = null;
 let objectUrl = "";
@@ -290,7 +297,8 @@ function renderRegions(): void {
   });
 
   if (!regions.length) {
-    coordLabel.textContent = "Play or seek to a visible frame, then drag boxes on the preview.";
+    coordLabel.textContent =
+      "Play or seek to a visible frame, then drag boxes on the preview.";
     regionList.innerHTML = '<p class="empty-regions">No areas yet.</p>';
   } else {
     coordLabel.textContent = `${regions.length} repair area${regions.length > 1 ? "s" : ""} selected.`;
@@ -314,7 +322,9 @@ function setDefaultBox(): void {
 
 function updateTime(): void {
   timeline.max = Number.isFinite(video.duration) ? String(video.duration) : "0";
-  timeline.value = Number.isFinite(video.currentTime) ? String(video.currentTime) : "0";
+  timeline.value = Number.isFinite(video.currentTime)
+    ? String(video.currentTime)
+    : "0";
   timeLabel.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
 }
 
@@ -347,7 +357,10 @@ function loadFile(file: File): void {
 }
 
 function seekBy(seconds: number): void {
-  video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
+  video.currentTime = Math.max(
+    0,
+    Math.min(video.duration || 0, video.currentTime + seconds),
+  );
 }
 
 input.addEventListener("change", () => {
@@ -356,7 +369,13 @@ input.addEventListener("change", () => {
 });
 
 video.addEventListener("loadedmetadata", () => {
-  estimatedFps = video.duration > 0 ? Math.max(24, Math.min(60, Math.round(video.videoWidth / video.videoHeight * 18))) : 30;
+  estimatedFps =
+    video.duration > 0
+      ? Math.max(
+          24,
+          Math.min(60, Math.round((video.videoWidth / video.videoHeight) * 18)),
+        )
+      : 30;
   updateTime();
   setDefaultBox();
 });
@@ -411,14 +430,23 @@ overlay.addEventListener("pointerdown", (event) => {
   const handle = target.dataset.handle as DragMode;
   const selectionNode = target.closest<HTMLElement>(".selection");
   const regionId = Number(target.dataset.id ?? selectionNode?.dataset.id);
-  if (Number.isFinite(regionId) && regions.some((region) => region.id === regionId)) {
+  if (
+    Number.isFinite(regionId) &&
+    regions.some((region) => region.id === regionId)
+  ) {
     activeRegionId = regionId;
   }
   dragMode = handle || (selectionNode ? "move" : "create");
   dragStart = screenToStage(event);
   regionStart = getActiveRegion() ? { ...getActiveRegion()! } : null;
   if (dragMode === "create") {
-    const created = { x: dragStart.x, y: dragStart.y, w: 1, h: 1, id: nextRegionId++ };
+    const created = {
+      x: dragStart.x,
+      y: dragStart.y,
+      w: 1,
+      h: 1,
+      id: nextRegionId++,
+    };
     regions.push(created);
     activeRegionId = created.id;
     regionStart = { ...created };
@@ -445,7 +473,11 @@ overlay.addEventListener("pointermove", (event) => {
       h: Math.abs(dy),
     });
   } else if (dragMode === "move" && regionStart) {
-    next = clampRect({ ...regionStart, x: regionStart.x + dx, y: regionStart.y + dy });
+    next = clampRect({
+      ...regionStart,
+      x: regionStart.x + dx,
+      y: regionStart.y + dy,
+    });
   } else if (regionStart) {
     const resized = { ...regionStart };
     if (dragMode.includes("n")) {
@@ -468,7 +500,10 @@ overlay.addEventListener("pointermove", (event) => {
 
 overlay.addEventListener("pointerup", () => {
   regions = regions.filter((region) => region.w >= 16 && region.h >= 16);
-  if (activeRegionId !== null && !regions.some((region) => region.id === activeRegionId)) {
+  if (
+    activeRegionId !== null &&
+    !regions.some((region) => region.id === activeRegionId)
+  ) {
     activeRegionId = regions.at(-1)?.id ?? null;
   }
   dragMode = null;
@@ -496,7 +531,10 @@ resetBtn.addEventListener("click", () => {
   regions = [];
   activeRegionId = null;
   clearDownload();
-  setStatus(selectedFile ? "Reset. Mark a new repair box." : "Waiting for video", 0);
+  setStatus(
+    selectedFile ? "Reset. Mark a new repair box." : "Waiting for video",
+    0,
+  );
   renderRegions();
 });
 
@@ -517,7 +555,12 @@ processBtn.addEventListener("click", async () => {
 
   processBtn.disabled = true;
   clearDownload();
-  setStatus(enhanceInput.checked ? "Preparing repair and enhance job..." : "Preparing local job...", 8);
+  setStatus(
+    enhanceInput.checked
+      ? "Preparing repair and enhance job..."
+      : "Preparing local job...",
+    8,
+  );
   try {
     const blob = await uploadAndProcess(form);
     outputUrl = URL.createObjectURL(blob);
@@ -527,7 +570,8 @@ processBtn.addEventListener("click", async () => {
     downloadLink.hidden = false;
     setStatus("Done. Download the MP4.", 100);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Processing failed.";
+    const message =
+      error instanceof Error ? error.message : "Processing failed.";
     setStatus(message, 0);
   } finally {
     processBtn.disabled = false;
@@ -555,18 +599,29 @@ function uploadAndProcess(form: FormData): Promise<Blob> {
         return;
       }
       const reader = new FileReader();
-      reader.onload = () => rejectPromise(new Error(String(reader.result || `HTTP ${request.status}`)));
+      reader.onload = () =>
+        rejectPromise(
+          new Error(String(reader.result || `HTTP ${request.status}`)),
+        );
       reader.readAsText(request.response);
     };
-    request.onerror = () => rejectPromise(new Error("Local processing request failed."));
+    request.onerror = () =>
+      rejectPromise(new Error("Local processing request failed."));
     const enhance = form.get("enhance") === "1";
-    setStatus(enhance ? "Repairing and enhancing with local FFmpeg..." : "Processing with local FFmpeg...", 45);
+    setStatus(
+      enhance
+        ? "Repairing and enhancing with local FFmpeg..."
+        : "Processing with local FFmpeg...",
+      45,
+    );
     request.send(form);
   });
 }
 async function checkApiAvailability(): Promise<void> {
   try {
-    const response = await fetch(`${apiBase}/api/health`, { cache: "no-store" });
+    const response = await fetch(`${apiBase}/api/health`, {
+      cache: "no-store",
+    });
     apiAvailable = response.ok;
   } catch {
     apiAvailable = false;

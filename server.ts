@@ -5,6 +5,13 @@ const root = import.meta.dir;
 const dist = join(root, "dist");
 const runtime = join(root, ".runtime");
 const port = Number(Bun.env.PORT ?? 8790);
+const hostname = Bun.env.HOST ?? "0.0.0.0";
+const maxUploadMb = Number(Bun.env.MAX_UPLOAD_MB ?? 300);
+const corsHeaders = {
+  "access-control-allow-origin": Bun.env.CORS_ORIGIN ?? "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
 
 function findExecutable(name: "ffmpeg" | "ffprobe"): string {
   const candidates = [
@@ -28,7 +35,10 @@ function findExecutable(name: "ffmpeg" | "ffprobe"): string {
         stderr: "ignore",
       });
       if (probe.exitCode === 0) {
-        const first = new TextDecoder().decode(probe.stdout).split(/\r?\n/).find(Boolean);
+        const first = new TextDecoder()
+          .decode(probe.stdout)
+          .split(/\r?\n/)
+          .find(Boolean);
         if (first) {
           return first.trim();
         }
@@ -59,21 +69,24 @@ type EnhanceOptions = {
 
 function getVideoInfo(inputPath: string): VideoInfo {
   const ffprobe = findExecutable("ffprobe");
-  const proc = Bun.spawnSync([
-    ffprobe,
-    "-v",
-    "error",
-    "-select_streams",
-    "v:0",
-    "-show_entries",
-    "stream=width,height",
-    "-of",
-    "json",
-    inputPath,
-  ], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const proc = Bun.spawnSync(
+    [
+      ffprobe,
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=width,height",
+      "-of",
+      "json",
+      inputPath,
+    ],
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
 
   if (proc.exitCode !== 0) {
     const stderr = new TextDecoder().decode(proc.stderr);
@@ -121,18 +134,20 @@ function parseRects(form: FormData): DelogoRect[] {
       .filter((rect) => rect.w > 0 && rect.h > 0);
   }
 
-  return [{
-    x: Math.max(0, parseIntField(form, "x", 0)),
-    y: Math.max(0, parseIntField(form, "y", 0)),
-    w: Math.max(1, parseIntField(form, "w", 1)),
-    h: Math.max(1, parseIntField(form, "h", 1)),
-  }];
+  return [
+    {
+      x: Math.max(0, parseIntField(form, "x", 0)),
+      y: Math.max(0, parseIntField(form, "y", 0)),
+      w: Math.max(1, parseIntField(form, "w", 1)),
+      h: Math.max(1, parseIntField(form, "h", 1)),
+    },
+  ];
 }
 
 function jsonError(message: string, status = 500): Response {
   return new Response(message, {
     status,
-    headers: { "content-type": "text/plain; charset=utf-8" },
+    headers: { ...corsHeaders, "content-type": "text/plain; charset=utf-8" },
   });
 }
 
@@ -146,7 +161,7 @@ function parseEnhanceOptions(form: FormData): EnhanceOptions {
   const rawScale = Number.parseFloat(String(form.get("scale") ?? "2"));
   const sharpnessRaw = String(form.get("sharpness") ?? "medium");
   const sharpness = ["light", "medium", "strong"].includes(sharpnessRaw)
-    ? sharpnessRaw as EnhanceOptions["sharpness"]
+    ? (sharpnessRaw as EnhanceOptions["sharpness"])
     : "medium";
 
   return {
@@ -167,7 +182,9 @@ function buildEnhanceFilters(options: EnhanceOptions): string[] {
     filters.push("hqdn3d=1.5:1.5:6:6");
   }
   if (options.scale !== 1) {
-    filters.push(`scale=trunc(iw*${options.scale}/2)*2:trunc(ih*${options.scale}/2)*2:flags=lanczos`);
+    filters.push(
+      `scale=trunc(iw*${options.scale}/2)*2:trunc(ih*${options.scale}/2)*2:flags=lanczos`,
+    );
   }
 
   const sharpnessByLevel = {
@@ -190,24 +207,38 @@ function contentType(path: string): string {
 }
 
 async function handleProcess(request: Request): Promise<Response> {
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  const maxBytes = maxUploadMb * 1024 * 1024;
+  if (contentLength > maxBytes) {
+    return jsonError(`Video is too large. Limit is ${maxUploadMb} MB.`, 413);
+  }
+
   const form = await request.formData();
   const video = form.get("video");
   if (!(video instanceof File)) {
     return jsonError("Missing video file.", 400);
+  }
+  if (video.size > maxBytes) {
+    return jsonError(`Video is too large. Limit is ${maxUploadMb} MB.`, 413);
   }
 
   let rects: DelogoRect[];
   try {
     rects = parseRects(form);
   } catch (error) {
-    return jsonError(error instanceof Error ? error.message : "Invalid repair areas.", 400);
+    return jsonError(
+      error instanceof Error ? error.message : "Invalid repair areas.",
+      400,
+    );
   }
   if (!rects.length) {
     return jsonError("Missing repair areas.", 400);
   }
   const crf = Math.max(16, Math.min(32, parseIntField(form, "crf", 23)));
   const presetRaw = String(form.get("preset") ?? "veryfast");
-  const preset = ["ultrafast", "veryfast", "medium"].includes(presetRaw) ? presetRaw : "veryfast";
+  const preset = ["ultrafast", "veryfast", "medium"].includes(presetRaw)
+    ? presetRaw
+    : "veryfast";
   const enhance = parseEnhanceOptions(form);
 
   await mkdir(runtime, { recursive: true });
@@ -222,9 +253,12 @@ async function handleProcess(request: Request): Promise<Response> {
     const ffmpeg = findFfmpeg();
     const videoInfo = getVideoInfo(inputPath);
     const safeRects = rects.map((rect) => clampDelogoRect(rect, videoInfo));
-    const repairFilters = safeRects
-      .map((rect) => `delogo=x=${rect.x}:y=${rect.y}:w=${rect.w}:h=${rect.h}:show=0`)
-    const filter = [...repairFilters, ...buildEnhanceFilters(enhance)].join(",");
+    const repairFilters = safeRects.map(
+      (rect) => `delogo=x=${rect.x}:y=${rect.y}:w=${rect.w}:h=${rect.h}:show=0`,
+    );
+    const filter = [...repairFilters, ...buildEnhanceFilters(enhance)].join(
+      ",",
+    );
     const args = [
       "-y",
       "-i",
@@ -251,12 +285,15 @@ async function handleProcess(request: Request): Promise<Response> {
 
     if (proc.exitCode !== 0) {
       const stderr = new TextDecoder().decode(proc.stderr);
-      return jsonError(stderr || `FFmpeg failed with exit code ${proc.exitCode}`);
+      return jsonError(
+        stderr || `FFmpeg failed with exit code ${proc.exitCode}`,
+      );
     }
 
     const result = await Bun.file(outputPath).arrayBuffer();
     return new Response(result, {
       headers: {
+        ...corsHeaders,
         "content-type": "video/mp4",
         "content-disposition": 'attachment; filename="cleaned.mp4"',
       },
@@ -267,7 +304,8 @@ async function handleProcess(request: Request): Promise<Response> {
 }
 
 async function serveStatic(url: URL): Promise<Response> {
-  const requested = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
+  const requested =
+    url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
   const target = resolve(dist, `.${requested}`);
   const safeRoot = resolve(dist);
   if (!normalize(target).startsWith(safeRoot)) {
@@ -280,25 +318,35 @@ async function serveStatic(url: URL): Promise<Response> {
   }
 
   return new Response(file, {
-    headers: { "content-type": contentType(file.name ?? target) },
+    headers: { ...corsHeaders, "content-type": contentType(file.name ?? target) },
   });
 }
 
 Bun.serve({
+  hostname,
   port,
   async fetch(request) {
     const url = new URL(request.url);
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
     if (url.pathname === "/api/process" && request.method === "POST") {
       return handleProcess(request);
     }
     if (url.pathname === "/api/health") {
-      return new Response(JSON.stringify({ ok: true, ffmpeg: findFfmpeg(), ffprobe: findExecutable("ffprobe") }), {
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          ffmpeg: findFfmpeg(),
+          ffprobe: findExecutable("ffprobe"),
+        }),
+        {
+          headers: { ...corsHeaders, "content-type": "application/json" },
+        },
+      );
     }
     return serveStatic(url);
   },
 });
 
-console.log(`Video Eraser Studio running at http://127.0.0.1:${port}`);
-
+console.log(`Video Eraser Studio running at http://${hostname}:${port}`);
