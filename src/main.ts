@@ -196,7 +196,11 @@ let dragStart = { x: 0, y: 0 };
 let regionStart: Region | null = null;
 let estimatedFps = 30;
 let apiAvailable = false;
-const apiBase = import.meta.env.VITE_API_BASE ?? "";
+const apiBase =
+  import.meta.env.VITE_API_BASE ??
+  (location.hostname.endsWith("github.io")
+    ? "https://video-watermark-studio.onrender.com"
+    : "");
 
 function formatTime(seconds: number): string {
   const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
