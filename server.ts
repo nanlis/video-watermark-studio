@@ -30,7 +30,11 @@ function findExecutable(name: "ffmpeg" | "ffprobe"): string {
 
   for (const candidate of candidates) {
     if (candidate === name) {
-      const probe = Bun.spawnSync(["cmd", "/c", "where", name], {
+      const locator =
+        process.platform === "win32"
+          ? ["cmd", "/c", "where", name]
+          : ["which", name];
+      const probe = Bun.spawnSync(locator, {
         stdout: "pipe",
         stderr: "ignore",
       });
