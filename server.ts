@@ -145,13 +145,16 @@ function parseEnhanceOptions(form: FormData): EnhanceOptions {
 
 function clampRect(rect: DelogoRect, info: VideoInfo): DelogoRect {
   const minSize = 2;
-  const x = Math.max(0, Math.min(rect.x, info.width - minSize));
-  const y = Math.max(0, Math.min(rect.y, info.height - minSize));
+  const margin = 1;
+  const maxX = Math.max(margin, info.width - minSize - margin);
+  const maxY = Math.max(margin, info.height - minSize - margin);
+  const x = Math.max(margin, Math.min(rect.x, maxX));
+  const y = Math.max(margin, Math.min(rect.y, maxY));
   return {
     x,
     y,
-    w: Math.max(minSize, Math.min(rect.w, info.width - x)),
-    h: Math.max(minSize, Math.min(rect.h, info.height - y)),
+    w: Math.max(minSize, Math.min(rect.w, info.width - x - margin)),
+    h: Math.max(minSize, Math.min(rect.h, info.height - y - margin)),
   };
 }
 
