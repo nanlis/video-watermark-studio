@@ -19,6 +19,7 @@ app.innerHTML = `
       </div>
       <div class="title-actions">
         <button class="button ghost" id="resetBtn" type="button">Reset</button>
+        <button class="button ghost" id="cancelBtn" type="button" hidden>Cancel</button>
         <button class="button primary" id="processBtn" type="button" disabled>Process</button>
       </div>
     </header>
@@ -64,7 +65,7 @@ app.innerHTML = `
           <div>
             <h2>Source</h2>
             <p id="fileLabel">No video selected</p>
-            <p class="hint">Start with short clips. Processing time depends on duration and resolution.</p>
+            <p class="hint">30s+ clips can take several minutes. Disable clarity boost for faster exports.</p>
           </div>
         </section>
 
@@ -153,6 +154,7 @@ const videoWrap = document.querySelector<HTMLDivElement>("#videoWrap")!;
 const emptyState = document.querySelector<HTMLDivElement>("#emptyState")!;
 const overlay = document.querySelector<HTMLDivElement>("#overlay")!;
 const processBtn = document.querySelector<HTMLButtonElement>("#processBtn")!;
+const cancelBtn = document.querySelector<HTMLButtonElement>("#cancelBtn")!;
 const resetBtn = document.querySelector<HTMLButtonElement>("#resetBtn")!;
 const playBtn = document.querySelector<HTMLButtonElement>("#playBtn")!;
 const rewindBtn = document.querySelector<HTMLButtonElement>("#rewindBtn")!;
@@ -196,6 +198,7 @@ let dragStart = { x: 0, y: 0 };
 let regionStart: Region | null = null;
 let estimatedFps = 30;
 let apiAvailable = false;
+let activeJobId: string | null = null;
 const apiBase =
   import.meta.env.VITE_API_BASE ??
   (location.hostname.endsWith("github.io")
@@ -541,6 +544,16 @@ resetBtn.addEventListener("click", () => {
   );
   renderRegions();
 });
+cancelBtn.addEventListener("click", () => {
+  if (!activeJobId) return;
+  cancelBtn.disabled = true;
+  setStatus("Cancelling...", 0);
+  void fetch(apiBase + "/api/jobs/" + activeJobId, { method: "DELETE" })
+    .catch(() => setStatus("Could not cancel the job. It may already be complete.", 0))
+    .finally(() => {
+      cancelBtn.disabled = false;
+    });
+});
 
 window.addEventListener("resize", renderRegions);
 
@@ -566,7 +579,7 @@ processBtn.addEventListener("click", async () => {
     8,
   );
   try {
-    const blob = await uploadAndProcess(form);
+    const blob = await submitAndWaitForJob(form);
     outputUrl = URL.createObjectURL(blob);
     const stem = selectedFile.name.replace(/\.[^.]+$/, "");
     downloadLink.href = outputUrl;
@@ -582,45 +595,49 @@ processBtn.addEventListener("click", async () => {
   }
 });
 
-function uploadAndProcess(form: FormData): Promise<Blob> {
-  return new Promise((resolvePromise, rejectPromise) => {
-    const request = new XMLHttpRequest();
-    request.open("POST", `${apiBase}/api/process`);
-    request.responseType = "blob";
-    request.upload.onprogress = (event) => {
-      if (!event.lengthComputable) {
-        setStatus("Uploading to local processor...", 18);
-        return;
-      }
-      const mb = (event.loaded / 1024 / 1024).toFixed(1);
-      const uploadPct = (event.loaded / event.total) * 35;
-      setStatus(`Uploading ${mb} MB`, 10 + uploadPct);
-    };
-    request.onload = () => {
-      if (request.status >= 200 && request.status < 300) {
-        setStatus("Preparing download...", 95);
-        resolvePromise(request.response);
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () =>
-        rejectPromise(
-          new Error(String(reader.result || `HTTP ${request.status}`)),
-        );
-      reader.readAsText(request.response);
-    };
-    request.onerror = () =>
-      rejectPromise(new Error("Local processing request failed."));
-    const enhance = form.get("enhance") === "1";
-    setStatus(
-      enhance
-        ? "Repairing and enhancing with local FFmpeg..."
-        : "Processing with local FFmpeg...",
-      45,
-    );
-    request.send(form);
-  });
+type JobStatusResponse = {
+  id: string;
+  state: "queued" | "processing" | "completed" | "failed" | "cancelled";
+  progress: number;
+  message: string;
+  error?: string;
+  downloadUrl?: string;
+};
+
+function waitFor(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
+
+async function submitAndWaitForJob(form: FormData): Promise<Blob> {
+  const response = await fetch(apiBase + "/api/jobs", { method: "POST", body: form });
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+  const created = (await response.json()) as JobStatusResponse;
+  activeJobId = created.id;
+  cancelBtn.hidden = false;
+  try {
+    while (true) {
+      const statusResponse = await fetch(apiBase + "/api/jobs/" + created.id, { cache: "no-store" });
+      if (!statusResponse.ok) throw new Error(await statusResponse.text());
+      const status = (await statusResponse.json()) as JobStatusResponse;
+      setStatus(status.message, status.progress);
+      if (status.state === "completed" && status.downloadUrl) {
+        const downloadResponse = await fetch(apiBase + status.downloadUrl);
+        if (!downloadResponse.ok) throw new Error(await downloadResponse.text());
+        return await downloadResponse.blob();
+      }
+      if (status.state === "failed" || status.state === "cancelled") {
+        throw new Error(status.error || status.message);
+      }
+      await waitFor(1200);
+    }
+  } finally {
+    activeJobId = null;
+    cancelBtn.hidden = true;
+  }
+}
+
 async function checkApiAvailability(): Promise<void> {
   try {
     const response = await fetch(`${apiBase}/api/health`, {

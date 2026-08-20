@@ -47,6 +47,23 @@ Open:
 http://127.0.0.1:8790/
 ```
 
+## Long-video job API
+
+The long-video path uses a small in-process job queue. Upload returns immediately with a job ID, the browser polls FFmpeg progress, and completed output stays available briefly for download.
+
+POST /api/jobs accepts the same multipart fields as the UI and returns 202 with a job ID.
+
+- GET /api/jobs/:id for status and progress
+- GET /api/jobs/:id/download for the completed MP4
+- DELETE /api/jobs/:id to cancel queued or active work
+
+Useful environment variables:
+
+- MAX_UPLOAD_MB (default 300)
+- MAX_QUEUE_LENGTH (default 4)
+- JOB_RETENTION_MINUTES (default 15)
+- CORS_ORIGIN (default *)
+
 ## Features
 
 - Multiple repair boxes
